@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Business Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg:#eef3f8; --panel:#fff; --ink:#14213d; --muted:#586579; --line:#e3eaf2;
+    --blue:#1561b8; --cyan:#19b0dc; --amber:#f59e0b; --green:#0f7b43; --red:#b42318;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { height:100%; overflow:hidden; }
+  body { font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif; background:var(--bg); color:var(--ink); }
+  button { font:inherit; cursor:pointer; }
+  :focus-visible { outline:3px solid #f59e0b; outline-offset:2px; }
+
+  .app { height:100vh; display:grid; grid-template-columns:220px 1fr; gap:16px; padding:16px; }
+
+  /* Sidebar */
+  .sidebar { background:linear-gradient(180deg,#14213d,#1d3a6b); border-radius:18px; padding:24px 14px; display:flex; flex-direction:column; gap:6px; color:#dbe6f6; }
+  .brand { font-size:20px; font-weight:700; color:#fff; padding:0 12px 20px; }
+  .nav { border:0; background:transparent; color:inherit; font-size:15px; text-align:left; padding:12px 14px; border-radius:10px; transition:background .25s, color .25s, transform .25s; }
+  .nav:hover { background:rgba(255,255,255,.14); transform:translateX(4px); }
+  .nav.active { background:#fff; color:var(--blue); font-weight:600; }
+
+  /* Main */
+  main { min-width:0; min-height:0; display:grid; grid-template-rows:auto auto 1fr; gap:14px; }
+  header { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+  h1 { font-size:24px; }
+  .sub { color:var(--muted); font-size:13px; margin-top:2px; }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; }
+  .chip { border:1px solid #c9d6e6; background:#fff; color:var(--ink); padding:6px 12px; border-radius:999px; font-size:13px; transition:all .2s; }
+  .chip:hover { border-color:var(--blue); transform:translateY(-2px); }
+  .chip[aria-pressed="true"] { background:var(--ink); color:#fff; border-color:var(--ink); }
+
+  .kpis { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; }
+  .card { background:var(--panel); border-radius:16px; padding:14px 18px; border:1px solid var(--line); box-shadow:0 4px 14px rgba(20,33,61,.05); min-width:0; min-height:0; transition:transform .25s, box-shadow .25s; }
+  .kpi:hover { transform:translateY(-4px); box-shadow:0 12px 24px rgba(20,33,61,.12); }
+  .kpi { position:relative; border-top:5px solid var(--c, var(--blue)); }
+  .kpi .label { font-size:13px; color:var(--muted); display:flex; justify-content:space-between; align-items:center; }
+  .kpi .value { font-size:28px; font-weight:700; margin-top:4px; color:var(--c, var(--blue)); transition:opacity .25s; }
+  .kpi .note { font-size:12px; color:var(--muted); margin-top:4px; }
+  .bar { height:8px; background:#e6edf5; border-radius:999px; margin-top:8px; overflow:hidden; }
+  .bar span { display:block; height:100%; width:0; background:var(--c, var(--blue)); border-radius:999px; transition:width 1s ease; }
+  .badge { display:inline-block; font-size:12px; font-weight:600; padding:2px 8px; border-radius:999px; }
+  .badge.up { background:#dff5e8; color:var(--green); }
+  .badge.down { background:#fde8e6; color:var(--red); }
+
+  /* Tooltips / popovers */
+  .tip { position:relative; display:inline-flex; align-items:center; justify-content:center; width:18px; height:18px; border-radius:50%; background:#dbe6f6; color:var(--blue); font-size:12px; font-weight:700; cursor:help; }
+  .tip::after { content:attr(data-tip); position:absolute; top:26px; right:-6px; width:190px; background:var(--ink); color:#fff; padding:8px 10px; border-radius:8px; font-size:12px; font-weight:400; line-height:1.4; opacity:0; transform:translateY(-4px); pointer-events:none; transition:all .2s; z-index:5; }
+  .tip:hover::after, .tip:focus::after { opacity:1; transform:none; }
+
+  .charts { display:grid; grid-template-columns:1fr 1fr; gap:14px; min-height:0; }
+  .chart-card { display:flex; flex-direction:column; }
+  .chart-card h2 { font-size:15px; margin-bottom:2px; }
+  .legend { font-size:12px; color:var(--muted); margin-bottom:8px; display:flex; gap:12px; flex-wrap:wrap; }
+  .dot { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:4px; }
+  .chart-box { position:relative; flex:1; min-height:0; }
+
+  /* Views */
+  main[data-view="sales"] #growthCard, main[data-view="growth"] #salesCard { display:none; }
+  main[data-view="sales"] .charts, main[data-view="growth"] .charts { grid-template-columns:1fr; }
+  main[data-view="sales"] .kpis, main[data-view="growth"] .kpis { display:none; }
+  main[data-view="sales"], main[data-view="growth"], main[data-view="reports"] { grid-template-rows:auto 1fr; }
+  main[data-view="reports"] .charts { display:none; }
+  main[data-view="reports"] .kpis { align-items:start; }
+  main[data-view="reports"] .kpi .value { font-size:38px; }
+  .view-in { animation:fade .45s ease; }
+  @keyframes fade { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }
+
+  /* Responsive: stack and allow scrolling only on small screens */
+  @media (max-width:900px) {
+    html, body { overflow:auto; }
+    .app { height:auto; min-height:100vh; grid-template-columns:1fr; }
+    .sidebar { flex-direction:row; flex-wrap:wrap; padding:10px; }
+    .brand { display:none; }
+    .kpis { grid-template-columns:1fr 1fr; }
+    .charts { grid-template-columns:1fr; }
+    .chart-box { height:280px; flex:none; }
+  }
+  @media (max-width:480px) { .kpis { grid-template-columns:1fr; } }
+  @media (prefers-reduced-motion:reduce) { * { transition:none !important; animation:none !important; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">My Dashboard</div>
+    <button class="nav active" data-view="overview">Overview</button>
+    <button class="nav" data-view="sales">Sales Analytics</button>
+    <button class="nav" data-view="growth">Customer Growth</button>
+    <button class="nav" data-view="reports">Reports</button>
+  </aside>
+
+  <main id="main" data-view="overview">
+    <header>
+      <div>
+        <h1 id="title">Overview</h1>
+        <p class="sub">Pick a month, or click a bar or point, to compare it across the dashboard</p>
+      </div>
+      <div class="chips" id="chips" role="group" aria-label="Select month"></div>
+    </header>
+
+    <section class="kpis">
+      <div class="card kpi" style="--c:#1561b8">
+        <div class="label">Best Month <span class="tip" tabindex="0" data-tip="The month with the highest sales in this period.">?</span></div>
+        <div class="value" id="bestMonth">June</div>
+        <div class="note" id="bestNote">Highest sales this half-year</div>
+      </div>
+      <div class="card kpi" style="--c:#0f7b43">
+        <div class="label">New Customers <span class="tip" tabindex="0" data-tip="Customers gained in June. Goal for the half-year is 1,000.">?</span></div>
+        <div class="value">850</div>
+        <div class="bar"><span data-w="85"></span></div>
+        <div class="note">85% of 1,000 goal</div>
+      </div>
+      <div class="card kpi" style="--c:#0f7b43">
+        <div class="label">Performance <span class="tip" tabindex="0" data-tip="Green means on target, amber means near target, red means below target.">?</span></div>
+        <div class="value">Excellent</div>
+        <div class="bar"><span data-w="92"></span></div>
+        <div class="note">92 / 100 score</div>
+      </div>
+      <div class="card kpi" id="selCard" style="--c:#14213d">
+        <div class="label">Selected month <span class="tip" tabindex="0" data-tip="Sales compared with the 25,000 monthly target, and the change from the previous month.">?</span></div>
+        <div class="value" id="selValue">June</div>
+        <div class="bar"><span id="selBar"></span></div>
+        <div class="note" id="selNote"></div>
+      </div>
+    </section>
+
+    <section class="charts">
+      <div class="card chart-card" id="salesCard">
+        <h2>Sales Analytics</h2>
+        <div class="legend">
+          <span><i class="dot" style="background:#19b0dc"></i>On target (18,000+)</span>
+          <span><i class="dot" style="background:#f59e0b"></i>Below target</span>
+          <span><i class="dot" style="background:#14213d"></i>Selected</span>
+        </div>
+        <div class="chart-box"><canvas id="salesChart" role="img" aria-label="Monthly sales bar chart"></canvas></div>
+      </div>
+      <div class="card chart-card" id="growthCard">
+        <h2>Customer Growth</h2>
+        <div class="legend"><span><i class="dot" style="background:#0f7b43"></i>Customers per month</span></div>
+        <div class="chart-box"><canvas id="growthChart" role="img" aria-label="Customer growth line chart"></canvas></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+  const months = ["Jan","Feb","Mar","Apr","May","Jun"];
+  const sales = [12000,18000,14000,22000,19000,25000];  // edit with your data
+  const customers = [200,350,300,500,650,870];           // edit with your data
+  const TARGET = 18000, GOAL = 25000;
+  let sel = 5;
+
+  Chart.defaults.font.family = '"Segoe UI",system-ui,Arial,sans-serif';
+  Chart.defaults.color = "#586579";
+  const fmt = n => n.toLocaleString("en-IN");
+  const pct = (a,b) => Math.round((a-b)/b*100);
+
+  const salesColors = () => sales.map((v,i) => i===sel ? "#14213d" : v>=TARGET ? "#19b0dc" : "#f59e0b");
+
+  const tooltipBase = { padding:12, cornerRadius:8, titleFont:{size:14,weight:"bold"}, bodyFont:{size:13} };
+
+  const salesChart = new Chart(document.getElementById("salesChart"), {
+    type:"bar",
+    data:{ labels:months, datasets:[{ label:"Sales", data:sales, backgroundColor:salesColors(), hoverBackgroundColor:"#1561b8", borderRadius:8, maxBarThickness:56 }] },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      animation:{ duration:900, easing:"easeOutQuart" },
+      interaction:{ mode:"index", intersect:false },
+      onClick:(e, els) => { if (els.length) select(els[0].index); },
+      onHover:(e, els) => { e.native.target.style.cursor = els.length ? "pointer" : "default"; },
+      plugins:{ legend:{display:false}, tooltip:{ ...tooltipBase, callbacks:{
+        label:c => " Sales: " + fmt(c.parsed.y),
+        afterLabel:c => {
+          const i = c.dataIndex;
+          const status = sales[i] >= TARGET ? "On target" : "Below target";
+          return i>0 ? [status, (pct(sales[i],sales[i-1])>=0?"Up ":"Down ")+Math.abs(pct(sales[i],sales[i-1]))+"% vs "+months[i-1]] : [status];
+        } } } },
+      scales:{ y:{ beginAtZero:true, grid:{color:"#e3eaf2"} }, x:{ grid:{display:false} } }
+    }
+  });
+
+  const growthChart = new Chart(document.getElementById("growthChart"), {
+    type:"line",
+    data:{ labels:months, datasets:[{ label:"Customers", data:customers, borderColor:"#0f7b43", backgroundColor:"rgba(15,123,67,.12)", fill:true, tension:.4,
+      pointRadius:customers.map((_,i)=>i===sel?9:4), pointHoverRadius:10, pointBackgroundColor:"#0f7b43" }] },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      animation:{ duration:1100, easing:"easeOutQuart" },
+      interaction:{ mode:"index", intersect:false },
+      onClick:(e, els) => { if (els.length) select(els[0].index); },
+      onHover:(e, els) => { e.native.target.style.cursor = els.length ? "pointer" : "default"; },
+      plugins:{ legend:{display:false}, tooltip:{ ...tooltipBase, callbacks:{
+        label:c => " Customers: " + fmt(c.parsed.y),
+        afterLabel:c => c.dataIndex>0 ? "+" + (customers[c.dataIndex]-customers[c.dataIndex-1]) + " vs " + months[c.dataIndex-1] : "Starting point" } } },
+      scales:{ y:{ grid:{color:"#e3eaf2"} }, x:{ grid:{display:false} } }
+    }
+  });
+
+  // Month chips
+  const chips = document.getElementById("chips");
+  months.forEach((m,i) => {
+    const b = document.createElement("button");
+    b.className = "chip"; b.textContent = m;
+    b.addEventListener("click", () => select(i));
+    chips.appendChild(b);
+  });
+
+  function select(i) {
+    sel = i;
+    [...chips.children].forEach((c,k) => c.setAttribute("aria-pressed", k===i));
+    salesChart.data.datasets[0].backgroundColor = salesColors();
+    salesChart.update();
+    const g = growthChart.data.datasets[0];
+    g.pointRadius = customers.map((_,k)=>k===i?9:4);
+    g.pointBackgroundColor = customers.map((_,k)=>k===i?"#14213d":"#0f7b43");
+    growthChart.update();
+
+    const share = Math.round(sales[i]/GOAL*100);
+    const color = share>=90 ? "#0f7b43" : share>=70 ? "#b45309" : "#b42318";
+    const card = document.getElementById("selCard");
+    card.style.setProperty("--c", color);
+    document.getElementById("selValue").textContent = months[i] + " · " + fmt(sales[i]);
+    document.getElementById("selBar").style.width = share + "%";
+    let note = share + "% of " + fmt(GOAL) + " target · " + fmt(customers[i]) + " customers";
+    if (i>0) {
+      const d = pct(sales[i], sales[i-1]);
+      note = '<span class="badge ' + (d>=0?"up":"down") + '">' + (d>=0?"▲ ":"▼ ") + Math.abs(d) + "% vs " + months[i-1] + "</span> " + share + "% of target";
+    }
+    document.getElementById("selNote").innerHTML = note;
+  }
+
+  // Best month card
+  const best = sales.indexOf(Math.max(...sales));
+  document.getElementById("bestMonth").textContent = ["January","February","March","April","May","June"][best];
+
+  // Sidebar navigation with animated view change
+  const main = document.getElementById("main"), title = document.getElementById("title");
+  document.querySelectorAll(".nav").forEach(btn => btn.addEventListener("click", () => {
+    document.querySelectorAll(".nav").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    main.dataset.view = btn.dataset.view;
+    title.textContent = btn.textContent;
+    main.classList.remove("view-in"); void main.offsetWidth; main.classList.add("view-in");
+    window.dispatchEvent(new Event("resize"));
+  }));
+
+  // Initial state + progress bar animation
+  select(sel);
+  requestAnimationFrame(() => setTimeout(() => {
+    document.querySelectorAll(".bar span[data-w]").forEach(s => s.style.width = s.dataset.w + "%");
+  }, 200));
+</script>
+</body>
+</html>
